@@ -1,5 +1,5 @@
 """Render 詳解 PDFs. usage: python3 -I render.py <workdir> <outdir>
-Builds per-exam (試題 + 詳解) files and one merged 詳解版 book per subject for every exam that has explanations."""
+Builds per-exam 詳解-only files and one merged 詳解版 book per subject for every exam that has explanations."""
 import sys, os, json, glob, re, html, io
 from pypdf import PdfReader, PdfWriter
 from pypdf.annotations import Link
@@ -87,15 +87,15 @@ for key, codes in by_subj.items():
     rows, page = [], 1
     for c in codes:
         e = ents[(c, key)]; y, n = SESSION[c]; xp_pdf = f'{work}/expl_pdf/{c}_{key}.pdf'
-        w = PdfWriter(); w.append(e['q'], outline_item='試題'); w.append(xp_pdf, outline_item='詳解')
-        w.add_metadata({'/Title': f'{y}年第{n}次 {short} 試題＋詳解'}); w.write(f'{sd}/{y}-{n}_{short}_詳解.pdf')
-        qn = len(PdfReader(e['q']).pages); xn = len(PdfReader(xp_pdf).pages)
-        rows.append((c, y, n, page, page + qn)); page += qn + xn
-    lis = ''.join(f'<tr><td>{y} 年　第{"一二"[n-1]}次</td><td class="l">試題 p.{qp+1}</td><td class="l">詳解 p.{xp+1}</td></tr>' for c, y, n, qp, xp in rows)
+        w = PdfWriter(); w.append(xp_pdf)
+        w.add_metadata({'/Title': f'{y}年第{n}次 {short} 詳解'}); w.write(f'{sd}/{y}-{n}_{short}_詳解.pdf')
+        xn = len(PdfReader(xp_pdf).pages)
+        rows.append((c, y, n, page, xn)); page += xn
+    lis = ''.join(f'<tr><td>{y} 年　第{"一二"[n-1]}次</td><td class="l">詳解 p.{xp+1}</td><td>{xn} 頁</td></tr>' for c, y, n, xp, xn in rows)
     cover = (f'<html><head><meta charset="utf-8"><style>@page{{size:A4;margin:0}} body{{margin:0;padding:22mm 18mm;font-family:"Noto Sans CJK TC",sans-serif;color:#1d1d1f}}'
              f'h1{{font-size:20pt;margin:0}} h2{{font-size:14pt;font-weight:500;margin:4px 0 6px}} p{{color:#666;font-size:9pt;margin:2px 0}}'
              f'table{{width:100%;border-collapse:collapse;margin-top:14px;font-size:11pt}} td{{padding:0 8px;height:24px}} tr:nth-child(odd){{background:#f2f2f2}} .l{{color:#2a62c9}}</style></head><body>'
-             f'<h1>物理治療師國考｜詳解版</h1><h2>{FULL[key]}</h2><p>共 {len(rows)} 次考試，新到舊排列；每次考試＝原始試題 → 逐題詳解（含公告答案）。點「試題／詳解」可直接跳頁。</p>'
+             f'<h1>物理治療師國考｜詳解版</h1><h2>{FULL[key]}</h2><p>共 {len(rows)} 次考試，新到舊排列；每次考試 80 題逐題詳解（含公告答案與題幹摘要）。點「詳解 p.」可直接跳頁。</p>'
              f'<p>答案依考選部公告（有更正採更正答案）；詳解為輔助複習用，如與教科書或最新臨床指引有出入，請以其為準。</p><table>{lis}</table></body></html>')
     ch = f'{work}/html/cover_{key}.html'; open(ch, 'w', encoding='utf-8').write(cover)
     cp, bj = f'{work}/html/cover_{key}.pdf', f'{work}/html/cover_{key}.json'
@@ -103,12 +103,9 @@ for key, codes in by_subj.items():
     cr = PdfReader(cp); assert len(cr.pages) == 1, 'cover spilled'
     boxes = json.load(open(bj)); H = float(cr.pages[0].mediabox.height)
     W = PdfWriter(); W.append(cr, outline_item='目錄')
-    for c, y, n, qp, xp in rows:
-        e = ents[(c, key)]
-        par = W.add_outline_item(f'{y}年第{n}次', qp)
-        W.append(e['q']); W.add_outline_item('試題', qp, parent=par)
-        W.append(f'{work}/expl_pdf/{c}_{key}.pdf'); W.add_outline_item('詳解', xp, parent=par)
-    targets = [t for c, y, n, qp, xp in rows for t in (qp, xp)]
+    for c, y, n, xp, xn in rows:
+        W.append(f'{work}/expl_pdf/{c}_{key}.pdf'); W.add_outline_item(f'{y}年第{n}次', xp)
+    targets = [xp for c, y, n, xp, xn in rows]
     for (l, t, r, b), tgt in zip(boxes, targets):
         W.add_annotation(page_number=0, annotation=Link(rect=(l * 0.75, H - b * 0.75, r * 0.75, H - t * 0.75), target_page_index=tgt, fit=Fit.fit()))
     W.add_metadata({'/Title': f'物理治療師國考 {short} 詳解版'})
